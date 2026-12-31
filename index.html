@@ -453,6 +453,8 @@ body.hasuse .top .ttl{padding-right:84px}
 .rb.win{background:#E7F6EE;border-color:#bfe6cf}.rb.win .rbt{color:var(--green)}
 .rbx .rtro{background:#FFF4D6!important;color:#7a5a00!important;border:0!important;box-shadow:none!important;text-shadow:none!important;font-family:'Noto Sans KR',sans-serif!important}
 .hi .hif .chimg{border-radius:22px}
+
+.clk .clk-h{transition:none!important}
 </style></head><body>
 <div id="splash" class="splash"><div class="sp-ic"><img src="icon-192.png" alt="" width="96" height="96" style="display:block;border-radius:22px"></div><div class="s2" id="spMsg">예준아~<br>오늘도 수학 한 걸음!</div><div class="sp-app">예준 연산</div></div>
 <script>(function(){var P=["오늘도 수학 한 걸음!","오늘도 힘차게 출발!","천천히, 정확하게!","오늘도 연산 챔피언!","한 문제씩 쑥쑥!","너라면 할 수 있어!","오늘도 반짝반짝 빛나자!"],d=new Date(),n=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5),e=document.getElementById("spMsg");if(e)e.innerHTML="예준아~<br>"+P[n%P.length];})();</script>
@@ -1023,9 +1025,9 @@ function choose(i,btn){
   const w=document.querySelector('.wr');if(w)w.innerHTML=wrongDots();
   if(c.wrong>=7){failSet();return;}
   c.lock=true;const btns=document.querySelectorAll('.chs button');if(btns[p.ans])btns[p.ans].classList.add('good');
-  const pauseStart=Date.now();
+  const pauseStart=Date.now();c.ps=pauseStart;
   if(p.note){$('#qa').insertAdjacentHTML('beforeend',`<div class="note">${esc(p.note)}</div>`);}
-  setTimeout(()=>{c.pause+=Date.now()-pauseStart;c.lock=false;next();},p.note?2200:900);
+  setTimeout(()=>{c.pause+=Date.now()-pauseStart;c.ps=0;c.lock=false;next();},p.note?2200:900);
 }
 function good(){
   const c=CUR;c.lock=true;beep(true);
@@ -1038,9 +1040,9 @@ function bad(p){
   document.querySelectorAll('.in').forEach(e=>{e.classList.add('bad','shake');});
   if(c.wrong>=7){failSet();return;}
   if(c.tries>=2){ // 두 번 틀리면 정답 보여주고 넘어가기
-    c.lock=true;const ps=Date.now();
+    c.lock=true;const ps=Date.now();c.ps=ps;
     $('#qa').insertAdjacentHTML('beforeend',`<div class="reveal">정답: ${esc(answerText(p))}</div>`);
-    setTimeout(()=>{c.pause+=Date.now()-ps;c.lock=false;next();},1500);return;
+    setTimeout(()=>{c.pause+=Date.now()-ps;c.ps=0;c.lock=false;next();},1500);return;
   }
   c.lock=true;setTimeout(()=>{c.lock=false;c.vals=c.vals.map(()=>'');c.act=slotOrder(p)[0];refreshInputs();},350);
 }
@@ -1050,7 +1052,9 @@ function next(){
   renderSet();
 }
 let TMR=null;
-function startTimer(){stopTimer();clkUpd();TMR=setInterval(()=>{if(!CUR||CUR.done){stopTimer();return;}clkUpd();},250);}
+let CLK_RAF=0;
+function clkLoop(){CLK_RAF=0;if(!TMR||!CUR||CUR.done)return;clkUpd();CLK_RAF=requestAnimationFrame(clkLoop);}
+function startTimer(){stopTimer();clkUpd();TMR=setInterval(()=>{if(!CUR||CUR.done){stopTimer();return;}clkUpd();},250);if(!CLK_RAF)CLK_RAF=requestAnimationFrame(clkLoop);}
 function stopTimer(){if(TMR){clearInterval(TMR);TMR=null;}}
 function quitSet(){
   if(CUR&&!CUR.done&&CUR.i>0){modal(`<h2 style="font-size:20px">그만할까요?</h2><p>지금 그만두면 이번 세트는 기록되지 않아요.</p><div class="acts"><button class="btn g" onclick="closeModal()">계속하기</button><button class="btn o" onclick="closeModal();CUR=null;go('home')">그만하기</button></div>`);return;}
@@ -1571,12 +1575,12 @@ function clkHtml(){let tk='';for(let k=0;k<12;k++){const a=k*Math.PI/6,r=k%3?12.
 function clkPie(e){if(e<=0)return '';if(e>=.999)return 'M24 27 m-16 0 a16 16 0 1 0 32 0 a16 16 0 1 0 -32 0Z';const a=e*Math.PI*2,x=(24+16*Math.sin(a)).toFixed(2),y=(27-16*Math.cos(a)).toFixed(2);return 'M24 27 L24 11 A16 16 0 '+(a>Math.PI?1:0)+' 1 '+x+' '+y+'Z';}
 function clkUpd(){
   const e=$('#clk');if(!e||!CUR||!CUR.t0)return;const pt=passT(CUR.it);if(!(pt>0))return;
-  const s=(Date.now()-CUR.t0-CUR.pause)/1000,left=Math.max(0,pt-s),L=Math.ceil(left),f=left/pt;
+  const s=Math.max(0,((CUR.ps||Date.now())-CUR.t0-CUR.pause)/1000),left=Math.max(0,pt-s),L=Math.ceil(left),f=left/pt;
   const tx=Math.floor(L/60)+'분 '+(L%60)+'초',T=$('#clkT');if(T.textContent!==tx)T.textContent=tx;
   e.style.setProperty('--cc',f>.5?'#ffd21f':f>.25?'#ff8a1f':'#ff3b3b');
-  $('#clkP').setAttribute('d',clkPie(Math.min(1,s/pt)));
-  const h=$('#clkH'),rot='rotate('+(Math.floor(Math.min(s,pt))*6)+'deg)';
-  if(!e.dataset.i){h.style.transition='none';h.style.transform=rot;h.getBoundingClientRect();h.style.transition='';e.dataset.i='1';}else if(h.style.transform!==rot)h.style.transform=rot;
+  // 바늘 한 바퀴 = 세트 제한 시간 전체. 바늘과 빨간 부채꼴은 같은 각도 값으로 같은 순간에 그림
+  const fr=Math.min(1,s/pt),deg=(fr*360).toFixed(2);
+  if(e.dataset.d!==deg){e.dataset.d=deg;$('#clkP').setAttribute('d',clkPie(fr));const h=$('#clkH');h.style.transition='none';h.style.transform='rotate('+deg+'deg)';}
   e.classList.toggle('warn',left>0&&left<=10);
   if(left<=0){e.classList.add('boom');if(!CUR.boom){CUR.boom=1;clkBoom(e);}}
 }
